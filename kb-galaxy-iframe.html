@@ -373,7 +373,11 @@
           m.pos.add(m.vel);
         }
       }
-      for (var warm = 0; warm < 200; warm++) physicsStep();
+      for (var warm = 0; warm < 200; warm++) if (voiceDemo) voiceTarget = 0.35 + 0.65 * Math.abs(Math.sin(sparkleTime * 2.1) * Math.sin(sparkleTime * 0.37));
+          voiceLevel += (voiceTarget - voiceLevel) * (voiceTarget > voiceLevel ? 0.35 : 0.06);
+          nodeMat.uniforms.uVoice.value = voiceLevel;
+          edgeMat.uniforms.uVoice.value = voiceLevel;
+          physicsStep();
 
       /* ================= three.js scene ================= */
       var container = document.getElementById('scene');
@@ -464,13 +468,15 @@
           uniforms: {
             uScale: { value: pointScale() },
             uTime: { value: 0 },
-            uSparkleAmp: { value: reducedMotion ? 0 : 1 }
+            uSparkleAmp: { value: reducedMotion ? 0 : 1 },
+          uVoice: { value: 0 }
           },
           vertexShader: [
             'attribute vec3 aColor; attribute float aSize; attribute float aAlpha;',
             'attribute vec2 aSpark;',
             'varying vec3 vColor; varying float vAlpha; varying float vDist; varying float vSparkle;',
-            'uniform float uScale; uniform float uTime; uniform float uSparkleAmp;',
+            'uniform float uScale; uniform float uTime; uniform float uSparkleAmp; uniform float uVoice;',
+          'varying float vVoice;',
             'void main() {',
             '  vColor = aColor; vAlpha = aAlpha;',
             // Sparse sparkle: each star blinks for ~1.1s once every
@@ -585,7 +591,8 @@
           '  float win = 1.0 / period;',
           '  float pulse = sin(3.14159265 * cyc / win) * step(cyc, win);',
           '  vSparkle = pulse * pulse * uSparkleAmp;',
-          '  vColor = mix(aColor, vec3(1.0), 0.38 * vSparkle) * (1.0 + 0.35 * vSparkle);',
+          '  vVoice = uVoice;',
+          '  vColor = mix(aColor, vec3(1.0), 0.38 * vSparkle + 0.18 * uVoice) * (1.0 + 0.35 * vSparkle + 0.45 * uVoice);',
           '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
           // 2.4x sprite leaves room for the halo around the solid core
           '  gl_PointSize = clamp(aSize * 2.4 * (1.0 + 0.16 * vSparkle) * uScale / max(-mv.z, 1.0), 3.6, 58.0);',
@@ -593,7 +600,7 @@
           '}'
         ].join('\n'),
         fragmentShader: [
-          'varying vec3 vColor; varying float vAlpha; varying float vSparkle;',
+          'varying vec3 vColor; varying float vAlpha; varying float vSparkle; varying float vVoice;',
           'void main() {',
           '  float d = length(gl_PointCoord - vec2(0.5)) * 2.0;',
           '  if (d > 1.0) discard;',
@@ -601,7 +608,7 @@
           // faint halo fading out to the sprite edge; the halo flares
           // a little while the node sparkles
           '  float core = smoothstep(0.445, 0.40, d);',
-          '  float halo = pow(smoothstep(1.0, 0.42, d), 2.4) * 0.26 * (1.0 + 1.5 * vSparkle);',
+          '  float halo = pow(smoothstep(1.0, 0.42, d), 2.4) * 0.26 * (1.0 + 1.5 * vSparkle + 2.2 * vVoice);',
           '  float a = max(core, halo) * vAlpha;',
           '  gl_FragColor = vec4(vColor, a);',
           '}'
@@ -623,15 +630,24 @@
       var edgeGeo = new THREE.BufferGeometry();
       edgeGeo.setAttribute('position', new THREE.BufferAttribute(edgePos, 3));
       edgeGeo.setAttribute('aColor', new THREE.BufferAttribute(edgeCol, 4));
+      var edgePulse = new Float32Array(edgeVertCount * 2);
+      edges.forEach(function (e, i) { var ph = (i * 0.61803) % 1; edgePulse[i*4]=0; edgePulse[i*4+1]=ph; edgePulse[i*4+2]=1; edgePulse[i*4+3]=ph; });
+      edgeGeo.setAttribute('aPulse', new THREE.BufferAttribute(edgePulse, 2));
       var edgeMat = new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { uTime: { value: 0 }, uVoice: { value: 0 } },
         vertexShader: [
-          'attribute vec4 aColor; varying vec4 vColor;',
-          'void main() { vColor = aColor; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
+          'attribute vec4 aColor; attribute vec2 aPulse; varying vec4 vColor; varying vec2 vPulse;',
+          'void main() { vColor = aColor; vPulse = aPulse; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
         ].join('\n'),
         fragmentShader: [
-          'varying vec4 vColor;',
-          'void main() { gl_FragColor = vColor; }'
+          'varying vec4 vColor; varying vec2 vPulse; uniform float uTime; uniform float uVoice;',
+          'void main() {',
+          '  float wave = fract(uTime * 0.55 + vPulse.y);',
+          '  float band = smoothstep(0.22, 0.0, abs(vPulse.x - wave)) + smoothstep(0.22, 0.0, abs(vPulse.x - (1.0 - wave)));',
+          '  float boost = 1.0 + band * 2.4 * uVoice;',
+          '  gl_FragColor = vec4(vColor.rgb * boost + vec3(0.35,0.5,0.65) * band * uVoice * 0.35, vColor.a * (1.0 + band * 1.6 * uVoice));',
+          '}'
         ].join('\n')
       });
       var edgeLines = new THREE.LineSegments(edgeGeo, edgeMat);
@@ -813,6 +829,12 @@
         else if (focusSet) clearFocus(false);
       });
 
+      /* voice reaction: parent posts {type:'voice-level', level:0..1} (or {type:'search-pulse', level}) ; ?voice=demo simulates */
+      var voiceTarget = 0, voiceLevel = 0, voiceDemo = /[?&]voice=demo/.test(location.search);
+      window.addEventListener('message', function (ev) {
+        var d = ev.data || {};
+        if ((d.type === 'voice-level' || d.type === 'search-pulse') && typeof d.level === 'number') voiceTarget = Math.max(0, Math.min(1, d.level));
+      });
       /* ================= render loop ================= */
       var clock = new THREE.Clock();
       var sparkleTime = 0;
@@ -824,6 +846,7 @@
           if (!reducedMotion) {
             sparkleTime += dt;
             nodeMat.uniforms.uTime.value = sparkleTime;
+            edgeMat.uniforms.uTime.value = sparkleTime;
             shellMat.uniforms.uTime.value = sparkleTime;
           }
           physicsStep();
