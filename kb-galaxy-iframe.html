@@ -464,15 +464,13 @@
           uniforms: {
             uScale: { value: pointScale() },
             uTime: { value: 0 },
-            uSparkleAmp: { value: reducedMotion ? 0 : 1 },
-          uVoice: { value: 0 }
+            uSparkleAmp: { value: reducedMotion ? 0 : 1 }
           },
           vertexShader: [
             'attribute vec3 aColor; attribute float aSize; attribute float aAlpha;',
             'attribute vec2 aSpark;',
             'varying vec3 vColor; varying float vAlpha; varying float vDist; varying float vSparkle;',
-            'uniform float uScale; uniform float uTime; uniform float uSparkleAmp; uniform float uVoice;',
-          'varying float vVoice;',
+            'uniform float uScale; uniform float uTime; uniform float uSparkleAmp;',
             'void main() {',
             '  vColor = aColor; vAlpha = aAlpha;',
             // Sparse sparkle: each star blinks for ~1.1s once every
@@ -571,13 +569,14 @@
         uniforms: {
           uScale: { value: pointScale() },
           uTime: { value: 0 },
-          uSparkleAmp: { value: reducedMotion ? 0 : 1 }
+          uSparkleAmp: { value: reducedMotion ? 0 : 1 },
+          uVoice: { value: 0 }
         },
         vertexShader: [
           'attribute vec3 aColor; attribute float aSize; attribute float aAlpha;',
           'attribute vec2 aSpark;',
-          'varying vec3 vColor; varying float vAlpha; varying float vSparkle;',
-          'uniform float uScale; uniform float uTime; uniform float uSparkleAmp;',
+          'varying vec3 vColor; varying float vAlpha; varying float vSparkle; varying float vVoice;',
+          'uniform float uScale; uniform float uTime; uniform float uSparkleAmp; uniform float uVoice;',
           'void main() {',
           '  vAlpha = aAlpha;',
           // Sparse sparkle: each node brightens for ~1s once every
