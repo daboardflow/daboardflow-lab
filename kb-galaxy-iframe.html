@@ -373,11 +373,7 @@
           m.pos.add(m.vel);
         }
       }
-      for (var warm = 0; warm < 200; warm++) if (voiceDemo) voiceTarget = 0.35 + 0.65 * Math.abs(Math.sin(sparkleTime * 2.1) * Math.sin(sparkleTime * 0.37));
-          voiceLevel += (voiceTarget - voiceLevel) * (voiceTarget > voiceLevel ? 0.35 : 0.06);
-          nodeMat.uniforms.uVoice.value = voiceLevel;
-          edgeMat.uniforms.uVoice.value = voiceLevel;
-          physicsStep();
+      for (var warm = 0; warm < 200; warm++) physicsStep();
 
       /* ================= three.js scene ================= */
       var container = document.getElementById('scene');
@@ -849,6 +845,10 @@
             edgeMat.uniforms.uTime.value = sparkleTime;
             shellMat.uniforms.uTime.value = sparkleTime;
           }
+          if (voiceDemo) voiceTarget = 0.35 + 0.65 * Math.abs(Math.sin(sparkleTime * 2.1) * Math.sin(sparkleTime * 0.37));
+          voiceLevel += (voiceTarget - voiceLevel) * (voiceTarget > voiceLevel ? 0.35 : 0.06);
+          nodeMat.uniforms.uVoice.value = voiceLevel;
+          edgeMat.uniforms.uVoice.value = voiceLevel;
           physicsStep();
           for (var i = 0; i < N; i++) {
             var p = nodes[i].pos;
