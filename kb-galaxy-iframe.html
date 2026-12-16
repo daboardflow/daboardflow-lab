@@ -835,7 +835,7 @@
       var dockT = 0, dockTarget = 0;
       var dockBtn = document.createElement('button');
       dockBtn.textContent = 'Undock';
-      dockBtn.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:9;background:rgba(10,16,24,.72);color:#dfe9ff;border:1px solid rgba(223,233,255,.35);border-radius:999px;padding:7px 14px;font:12px system-ui;cursor:pointer';
+      dockBtn.style.cssText = 'display:none;position:fixed;right:14px;bottom:14px;z-index:9;background:rgba(10,16,24,.72);color:#dfe9ff;border:1px solid rgba(223,233,255,.35);border-radius:999px;padding:7px 14px;font:12px system-ui;cursor:pointer';
       document.body.appendChild(dockBtn);
       function setDock(v){ dockTarget = v ? 1 : 0; dockBtn.textContent = v ? 'Dock' : 'Undock'; }
       dockBtn.addEventListener('click', function(){ setDock(dockTarget < 0.5); });
