@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>iPhone Static LLM</title>
+<script>
+  window.coi = { coepCredentialless: () => false, quiet: false };
+</script>
+<script src="./coi-serviceworker.min.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100dvh; margin: 0; background: #0d0f12; color: #eef1f5; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; display: flex; flex-direction: column; }
+  header { padding: calc(env(safe-area-inset-top) + 0.65rem) 0.85rem 0.65rem; background: #141820; border-bottom: 1px solid #242a35; display: flex; flex-direction: column; gap: 0.5rem; }
+  .row { display: flex; gap: 0.5rem; align-items: center; }
+  select, button, input[type="text"] { font-size: 16px; border-radius: 8px; border: 1px solid #2f3746; background: #1c222d; color: #fff; padding: 0.5rem 0.65rem; }
+  select { flex: 1; min-width: 0; }
+  button { background: #2563eb; border: none; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #262e3d; font-weight: 500; }
+  button.danger { background: #dc2626; }
+  button:disabled { opacity: 0.4; }
+  #status { font-size: 0.82rem; color: #9aa4b2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #chat { flex: 1; overflow-y: auto; padding: 0.85rem; display: flex; flex-direction: column; gap: 0.65rem; -webkit-overflow-scrolling: touch; }
+  .msg { padding: 0.65rem 0.85rem; border-radius: 12px; max-width: 88%; white-space: pre-wrap; word-break: break-word; line-height: 1.45; font-size: 0.96rem; }
+  .user { align-self: flex-end; background: #2563eb; color: #fff; }
+  .assistant { align-self: flex-start; background: #1c222d; color: #eef1f5; border: 1px solid #272f3e; }
+  form { display: flex; gap: 0.5rem; padding: 0.65rem 0.85rem calc(env(safe-area-inset-bottom) + 0.65rem); background: #141820; border-top: 1px solid #242a35; }
+  input[type="text"] { flex: 1; min-width: 0; }
+  input[type="file"] { display: none; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="row">
+      <select id="modelSelect">
+        <option value="smol">SmolLM2-135M (Q4_K_M · ~105 MB · Safest)</option>
+        <option value="lfm">LFM2.5-350M (Q4_K_M · 229 MB · Smarter)</option>
+      </select>
+      <button id="loadBtn" type="button">Load</button>
+      <button id="fileBtn" class="secondary" type="button">Local</button>
+      <button id="clearBtn" class="secondary" type="button">Clear</button>
+      <input id="fileInput" type="file" accept=".gguf" />
+    </div>
+    <div id="status">Tap Load to download &amp; cache model in Safari (OPFS).</div>
+  </header>
+  <main id="chat"></main>
+  <form id="chatForm">
+    <input id="promptInput" type="text" placeholder="Ask something..." autocomplete="off" disabled />
+    <button id="sendBtn" type="submit" disabled>Send</button>
+    <button id="stopBtn" class="danger" type="button" hidden>Stop</button>
+  </form>
+<script type="module">
+  import { Wllama } from 'https://cdn.jsdelivr.net/npm/@wllama/wllama/esm/index.js';
+  import WasmFromCDN from 'https://cdn.jsdelivr.net/npm/@wllama/wllama/esm/wasm-from-cdn.js';
+  const MODELS = {
+    smol: { label: 'SmolLM2-135M-Instruct', repo: 'bartowski/SmolLM2-135M-Instruct-GGUF', file: 'SmolLM2-135M-Instruct-Q4_K_M.gguf', temp: 0.6 },
+    lfm: { label: 'LFM2.5-350M', repo: 'LiquidAI/LFM2.5-350M-GGUF', file: 'LFM2.5-350M-Q4_K_M.gguf', temp: 0.2 },
+  };
+  const SYSTEM_PROMPT = 'You are a concise, helpful on-device AI assistant.';
+  const modelSelect = document.getElementById('modelSelect');
+  const loadBtn = document.getElementById('loadBtn');
+  const fileBtn = document.getElementById('fileBtn');
+  const fileInput = document.getElementById('fileInput');
+  const clearBtn = document.getElementById('clearBtn');
+  const statusEl = document.getElementById('status');
+  const chatEl = document.getElementById('chat');
+  const formEl = document.getElementById('chatForm');
+  const inputEl = document.getElementById('promptInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const wllama = new Wllama(WasmFromCDN);
+  const hasCOI = Boolean(self.crossOriginIsolated);
+  const hasSAB = typeof SharedArrayBuffer !== 'undefined';
+  const targetThreads = hasCOI && hasSAB ? Math.min(4, Math.max(2, Math.floor((navigator.hardwareConcurrency || 4) / 2))) : 1;
+  statusEl.textContent = `COI: ${hasCOI} | SAB: ${hasSAB} | Threads: ${targetThreads} — Tap Load.`;
+  let messages = [{ role: 'system', content: SYSTEM_PROMPT }];
+  let currentTemp = 0.6;
+  let abortController = null;
+  function appendBubble(role, text) { const div = document.createElement('div'); div.className = `msg ${role}`; div.textContent = text; chatEl.appendChild(div); chatEl.scrollTop = chatEl.scrollHeight; return div; }
+  function setInputReady(ready) { inputEl.disabled = !ready; sendBtn.disabled = !ready; loadBtn.disabled = false; }
+  async function loadSelectedHF() {
+    const cfg = MODELS[modelSelect.value]; currentTemp = cfg.temp; loadBtn.disabled = true; inputEl.disabled = true; sendBtn.disabled = true; statusEl.textContent = `Preparing ${cfg.label}...`;
+    try {
+      await wllama.exit().catch(() => {});
+      await wllama.loadModelFromHF({ repo: cfg.repo, file: cfg.file }, { n_ctx: 1024, n_gpu_layers: 0, n_threads: targetThreads, jinja: true, progressCallback: ({ loaded, total }) => { if (total > 0) { const pct = Math.round((loaded / total) * 100); const mb = (loaded / 1e6).toFixed(0); const totMb = (total / 1e6).toFixed(0); statusEl.textContent = `Downloading ${cfg.label}: ${pct}% (${mb}/${totMb} MB)`; } } });
+      statusEl.textContent = `Ready on-device: ${cfg.label} (n_ctx 1024, threads ${targetThreads})`; setInputReady(true);
+    } catch (err) { statusEl.textContent = `Load failed: ${err.message || err}`; loadBtn.disabled = false; }
+  }
+  async function loadLocalFile(file) {
+    currentTemp = 0.5; loadBtn.disabled = true; inputEl.disabled = true; sendBtn.disabled = true; statusEl.textContent = `Loading ${file.name} (${(file.size / 1e6).toFixed(0)} MB)...`;
+    try { await wllama.exit().catch(() => {}); await wllama.loadModel([file], { n_ctx: 1024, n_gpu_layers: 0, n_threads: targetThreads, jinja: true }); statusEl.textContent = `Ready on-device: ${file.name}`; setInputReady(true); }
+    catch (err) { statusEl.textContent = `Load failed: ${err.message || err}`; loadBtn.disabled = false; }
+  }
+  loadBtn.addEventListener('click', loadSelectedHF);
+  fileBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; if (f) loadLocalFile(f); });
+  clearBtn.addEventListener('click', () => { messages = [{ role: 'system', content: SYSTEM_PROMPT }]; chatEl.innerHTML = ''; });
+  stopBtn.addEventListener('click', () => abortController?.abort());
+  formEl.addEventListener('submit', async (e) => {
+    e.preventDefault(); const text = inputEl.value.trim(); if (!text) return;
+    inputEl.value = ''; inputEl.disabled = true; sendBtn.hidden = true; stopBtn.hidden = false;
+    messages.push({ role: 'user', content: text }); appendBubble('user', text); const botEl = appendBubble('assistant', '');
+    abortController = new AbortController(); let reply = ''; let tokens = 0; const t0 = performance.now();
+    try {
+      const stream = await wllama.createChatCompletion({ messages, max_tokens: 256, temperature: currentTemp, top_p: 0.9, stream: true, abortSignal: abortController.signal });
+      for await (const chunk of stream) { const delta = chunk.choices?.[0]?.delta?.content; if (delta) { reply += delta; tokens++; botEl.textContent = reply; chatEl.scrollTop = chatEl.scrollHeight; } }
+      messages.push({ role: 'assistant', content: reply }); const secs = (performance.now() - t0) / 1000; statusEl.textContent = `${tokens} tokens · ${(tokens / Math.max(secs, 0.01)).toFixed(1)} tok/s`;
+    } catch (err) {
+      if (err.name === 'AbortError') { if (reply) messages.push({ role: 'assistant', content: reply }); statusEl.textContent = 'Stopped.'; }
+      else { botEl.textContent = `[Error: ${err.message || err}]`; statusEl.textContent = 'Error during generation.'; }
+    } finally { abortController = null; stopBtn.hidden = true; sendBtn.hidden = false; inputEl.disabled = false; sendBtn.disabled = false; }
+  });
+</script>
+</body>
+</html>
