@@ -94,6 +94,31 @@
     try { await wllama.exit().catch(() => {}); await wllama.loadModel([file], { n_ctx: 1024, n_gpu_layers: 0, n_threads: targetThreads, jinja: true }); statusEl.textContent = `Ready on-device: ${file.name}`; setInputReady(true); }
     catch (err) { statusEl.textContent = `Load failed: ${err.message || err}`; loadBtn.disabled = false; }
   }
+  let modelReady = false;
+  const _loadSelectedHF = loadSelectedHF;
+  loadSelectedHF = async () => { modelReady = false; await _loadSelectedHF(); modelReady = !inputEl.disabled; };
+  window.addEventListener('message', async (event) => {
+    const allowed = ['http://localhost:8000', 'http://127.0.0.1:8000'];
+    if (!allowed.includes(event.origin)) return;
+    const data = event.data || {};
+    if (data.type === 'portal-llm-ping') { event.source.postMessage({ type: 'portal-llm-ready', modelReady }, event.origin); return; }
+    if (data.type !== 'portal-llm-ask' || !data.id || !data.text) return;
+    const send = (payload) => event.source.postMessage({ id: data.id, ...payload }, event.origin);
+    try {
+      if (data.model && MODELS[data.model] && modelSelect.value !== data.model) { modelSelect.value = data.model; modelReady = false; }
+      if (!modelReady) { send({ type: 'portal-llm-status', status: 'Loading model…' }); await loadSelectedHF(); }
+      if (!modelReady) throw new Error(statusEl.textContent || 'Model failed to load');
+      messages.push({ role: 'user', content: String(data.text) }); appendBubble('user', String(data.text));
+      const botEl = appendBubble('assistant', ''); let reply = ''; let tokens = 0; const t0 = performance.now();
+      abortController = new AbortController();
+      const stream = await wllama.createChatCompletion({ messages, max_tokens: 256, temperature: currentTemp, top_p: 0.9, stream: true, abortSignal: abortController.signal });
+      for await (const chunk of stream) { const delta = chunk.choices?.[0]?.delta?.content; if (delta) { reply += delta; tokens++; botEl.textContent = reply; chatEl.scrollTop = chatEl.scrollHeight; send({ type: 'portal-llm-token', delta, reply }); } }
+      messages.push({ role: 'assistant', content: reply });
+      const secs = (performance.now() - t0) / 1000;
+      send({ type: 'portal-llm-done', reply, tokens, tokPerSec: tokens / Math.max(secs, 0.01) });
+    } catch (err) { send({ type: 'portal-llm-error', error: String(err.message || err) }); }
+    finally { abortController = null; }
+  });
   loadBtn.addEventListener('click', loadSelectedHF);
   fileBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => { const f = fileInput.files?.[0]; if (f) loadLocalFile(f); });
