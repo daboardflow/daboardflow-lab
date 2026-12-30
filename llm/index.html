@@ -111,7 +111,7 @@
       messages.push({ role: 'user', content: String(data.text) }); appendBubble('user', String(data.text));
       const botEl = appendBubble('assistant', ''); let reply = ''; let tokens = 0; const t0 = performance.now();
       abortController = new AbortController();
-      const stream = await wllama.createChatCompletion({ messages, max_tokens: 256, temperature: currentTemp, top_p: 0.9, stream: true, abortSignal: abortController.signal });
+      const stream = await wllama.createChatCompletion({ messages, max_tokens: Math.min(256, Math.max(16, Number(data.maxTokens) || 256)), temperature: currentTemp, top_p: 0.9, stream: true, abortSignal: abortController.signal });
       for await (const chunk of stream) { const delta = chunk.choices?.[0]?.delta?.content; if (delta) { reply += delta; tokens++; botEl.textContent = reply; chatEl.scrollTop = chatEl.scrollHeight; send({ type: 'portal-llm-token', delta, reply }); } }
       messages.push({ role: 'assistant', content: reply });
       const secs = (performance.now() - t0) / 1000;
