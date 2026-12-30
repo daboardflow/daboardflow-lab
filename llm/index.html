@@ -38,6 +38,8 @@
       <select id="modelSelect">
         <option value="smol">SmolLM2-135M (Q4_K_M · ~105 MB · Safest)</option>
         <option value="lfm">LFM2.5-350M (Q4_K_M · 229 MB · Smarter)</option>
+        <option value="gemma270m">Gemma 3 270M IT (Q4_K_M)</option>
+        <option value="qwen35_08b">Qwen3.5-0.8B (Q4_K_M · Desktop / High-RAM)</option>
       </select>
       <button id="loadBtn" type="button">Load</button>
       <button id="fileBtn" class="secondary" type="button">Local</button>
@@ -58,6 +60,8 @@
   const MODELS = {
     smol: { label: 'SmolLM2-135M-Instruct', repo: 'bartowski/SmolLM2-135M-Instruct-GGUF', file: 'SmolLM2-135M-Instruct-Q4_K_M.gguf', temp: 0.6 },
     lfm: { label: 'LFM2.5-350M', repo: 'LiquidAI/LFM2.5-350M-GGUF', file: 'LFM2.5-350M-Q4_K_M.gguf', temp: 0.2 },
+    gemma270m: { label: 'Gemma 3 270M IT', repo: 'unsloth/gemma-3-270m-it-GGUF', file: 'gemma-3-270m-it-Q4_K_M.gguf', temp: 0.7 },
+    qwen35_08b: { label: 'Qwen3.5-0.8B (Desktop / High-RAM)', repo: 'unsloth/Qwen3.5-0.8B-GGUF', file: 'Qwen3.5-0.8B-Q4_K_M.gguf', temp: 0.7 },
   };
   const SYSTEM_PROMPT = 'You are a concise, helpful on-device AI assistant.';
   const modelSelect = document.getElementById('modelSelect');
